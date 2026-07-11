@@ -1,9 +1,14 @@
+import logging
+
 from fastapi import APIRouter, HTTPException
 from fastapi.encoders import jsonable_encoder
 
 from db import db
 from models import ChatContact, Lead, LeadCreate
-from notifications import send_email_notification, send_whatsapp_notification
+from notifications import  send_email_notification,send_whatsapp_notification
+
+logger = logging.getLogger(__name__)
+
 
 
 api_router = APIRouter(prefix="/api")
@@ -32,14 +37,26 @@ async def create_lead(payload: LeadCreate):
         lead.notified_whatsapp = False
 
     doc = jsonable_encoder(lead)
-    await db.leads.insert_one(doc)
+    try:
+        await db.leads.insert_one(doc)
+    except Exception as e:
+        logger.exception("Mongo insert_one failed")
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {e}")
+
     return lead
+
 
 
 @api_router.get("/leads", response_model=list[Lead])
 async def list_leads():
-    docs = await db.leads.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    try:
+        docs = await db.leads.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    except Exception as e:
+        logger.exception("Mongo find failed")
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {e}")
+
     return docs
+
 
 
 @api_router.post("/chatbot/contact", response_model=Lead)
@@ -59,10 +76,10 @@ async def chatbot_contact(payload: ChatContact):
     except Exception:
         lead.notified_email = False
 
-    try:
-        lead.notified_whatsapp = await send_whatsapp_notification(lead)
-    except Exception:
-        lead.notified_whatsapp = False
+    # try:
+    #     lead.notified_whatsapp = await send_whatsapp_notification(lead)
+    # except Exception:
+    #     lead.notified_whatsapp = False
 
     doc = jsonable_encoder(lead)
     await db.leads.insert_one(doc)

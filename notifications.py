@@ -1,21 +1,21 @@
-import base64
 import logging
 import os
 
 import httpx
 
 from models import Lead
-
+from dotenv import load_dotenv
+load_dotenv(override=True)
 
 logger = logging.getLogger(__name__)
 
 
 async def send_email_notification(lead: Lead) -> bool:
-    api_key = os.environ.get("SENDGRID_API_KEY")
-    from_email = os.environ.get("SENDGRID_FROM_EMAIL")
+    api_key = os.environ.get("RESEND_API_KEY")
+    from_email = os.environ.get("RESEND_FROM_EMAIL")
     to_email = os.environ.get("LEAD_RECIPIENT_EMAIL")
     if not (api_key and from_email and to_email):
-        logger.info("SendGrid not configured; skipping email notification.")
+        logger.info("Resend not configured; skipping email notification.")
         return False
 
     subject = f"New Enquiry — {lead.name} ({lead.event_type or 'Event'})"
@@ -24,39 +24,46 @@ async def send_email_notification(lead: Lead) -> bool:
         f"Phone: {lead.phone}\n"
         f"Event Date: {lead.event_date or '-'}\n"
         f"Event Type: {lead.event_type or '-'}\n"
+        f"Guest Count: {lead.guest_count or '-'}\n"
+        f"Budget Range: {lead.budget_range or '-'}\n"
+        f"Preferred Location(s): {lead.preferred_locations or '-'}\n"
+        f"Venue / Property Name: {lead.venue_name or '-'}\n"
         f"City: {lead.city or '-'}\n"
+        f"Services Needed: {lead.services_needed or '-'}\n"
         f"Message: {lead.message or '-'}\n"
         f"Source: {lead.source}\n"
         f"Received: {lead.created_at.isoformat()}\n"
     )
     payload = {
-        "personalizations": [{"to": [{"email": to_email}], "subject": subject}],
-        "from": {"email": from_email, "name": "Shubh Garhi Website"},
-        "content": [{"type": "text/plain", "value": body}],
+        "from": f"Shubh Garhi Website <{from_email}>",
+        "to": [to_email],
+        "subject": subject,
+        "text": body,
     }
 
     try:
         async with httpx.AsyncClient(timeout=10) as c:
             r = await c.post(
-                "https://api.sendgrid.com/v3/mail/send",
+                "https://api.resend.com/emails",
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                 json=payload,
             )
-        if r.status_code in (200, 202):
+        if r.status_code in (200, 201, 202):
             return True
-        logger.warning("SendGrid failed: %s %s", r.status_code, r.text)
+        logger.warning("Resend failed: %s %s", r.status_code, r.text)
     except Exception as e:
-        logger.exception("SendGrid error: %s", e)
+        logger.exception("Resend error: %s", e)
     return False
 
 
 async def send_whatsapp_notification(lead: Lead) -> bool:
-    sid = os.environ.get("TWILIO_ACCOUNT_SID")
-    token = os.environ.get("TWILIO_AUTH_TOKEN")
-    from_wa = os.environ.get("TWILIO_WHATSAPP_FROM")
+    token = os.environ.get("WHATSAPP_ACCESS_TOKEN")
+    phone_number_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID")
     to_wa = os.environ.get("LEAD_RECIPIENT_WHATSAPP")
-    if not (sid and token and from_wa and to_wa):
-        logger.info("Twilio not configured; skipping WhatsApp notification.")
+    print(repr(os.environ.get("RESEND_FROM_EMAIL")))
+
+    if not (token and phone_number_id and to_wa):
+        logger.info("WhatsApp Cloud API not configured; skipping WhatsApp notification.")
         return False
 
     body = (
@@ -65,17 +72,22 @@ async def send_whatsapp_notification(lead: Lead) -> bool:
         f"Date: {lead.event_date or '-'} | Type: {lead.event_type or '-'}\n"
         f"City: {lead.city or '-'}\nMessage: {lead.message or '-'}"
     )
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": to_wa,
+        "type": "text",
+        "text": {"body": body},
+    }
     try:
-        auth = base64.b64encode(f"{sid}:{token}".encode()).decode()
         async with httpx.AsyncClient(timeout=10) as c:
             r = await c.post(
-                f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json",
-                headers={"Authorization": f"Basic {auth}"},
-                data={"From": from_wa, "To": to_wa, "Body": body},
+                f"https://graph.facebook.com/v21.0/{phone_number_id}/messages",
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                json=payload,
             )
         if r.status_code in (200, 201):
             return True
-        logger.warning("Twilio failed: %s %s", r.status_code, r.text)
+        logger.warning("WhatsApp Cloud API failed: %s %s", r.status_code, r.text)
     except Exception as e:
-        logger.exception("Twilio error: %s", e)
+        logger.exception("WhatsApp Cloud API error: %s", e)
     return False
