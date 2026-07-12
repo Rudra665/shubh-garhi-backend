@@ -21,8 +21,13 @@ class Lead(BaseModel):
     name: str
     phone: str
     event_date: Optional[str] = None
+    guest_count: Optional[int] = None
+    budget_range: Optional[str] = None
     event_type: Optional[str] = None
+    venue_name: Optional[str] = None
+    services_needed: Optional[str] = None
     city: Optional[str] = None
+    preferred_locations: Optional[str] = None
     message: Optional[str] = ""
     source: str = "enquiry_form"
     notified_email: bool = False

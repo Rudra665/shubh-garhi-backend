@@ -14,10 +14,10 @@ async def send_email_notification(lead: Lead) -> bool:
     api_key = os.environ.get("RESEND_API_KEY")
     from_email = os.environ.get("RESEND_FROM_EMAIL")
     to_email = os.environ.get("LEAD_RECIPIENT_EMAIL")
+    print("DEBUG:", repr(api_key), repr(from_email), repr(to_email))
     if not (api_key and from_email and to_email):
         logger.info("Resend not configured; skipping email notification.")
         return False
-
     subject = f"New Enquiry — {lead.name} ({lead.event_type or 'Event'})"
     body = (
         f"Name: {lead.name}\n"
@@ -48,6 +48,7 @@ async def send_email_notification(lead: Lead) -> bool:
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                 json=payload,
             )
+        print("DEBUG: Resend response", r.status_code, r.text)
         if r.status_code in (200, 201, 202):
             return True
         logger.warning("Resend failed: %s %s", r.status_code, r.text)
@@ -60,7 +61,6 @@ async def send_whatsapp_notification(lead: Lead) -> bool:
     token = os.environ.get("WHATSAPP_ACCESS_TOKEN")
     phone_number_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID")
     to_wa = os.environ.get("LEAD_RECIPIENT_WHATSAPP")
-    print(repr(os.environ.get("RESEND_FROM_EMAIL")))
 
     if not (token and phone_number_id and to_wa):
         logger.info("WhatsApp Cloud API not configured; skipping WhatsApp notification.")

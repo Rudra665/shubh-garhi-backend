@@ -31,6 +31,8 @@ async def create_lead(payload: LeadCreate):
     except Exception:
         lead.notified_email = False
 
+    print("Sending email notification", lead.notified_email)
+
     try:
         lead.notified_whatsapp = await send_whatsapp_notification(lead)
     except Exception:
